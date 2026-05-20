@@ -12,20 +12,20 @@ app.set("trust proxy", 1);
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "kasming";
-const SESSION_SECRET = process.env.SESSION_SECRET || "change-this-session-secret";
+const SESSION_SECRET = process.env.SESSION_SECRET || "change-this-to-a-long-random-string";
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL;
 
-const SUPABASE_SERVICE_ROLE_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_SECRET_KEY ||
-  process.env.SUPABASE_SERVICE_KEY;
+const SUPABASE_ANON_KEY =
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY;
 
-const supabase = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
-  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+const supabase = SUPABASE_URL && SUPABASE_ANON_KEY
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
         persistSession: false,
         autoRefreshToken: false
@@ -51,7 +51,7 @@ app.use(express.static(path.join(__dirname, "public")));
 
 function db() {
   if (!supabase) {
-    throw new Error("Supabase belum dikonfigurasi. Isi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di Vercel Environment Variables.");
+    throw new Error("Supabase belum dikonfigurasi. Isi SUPABASE_URL dan SUPABASE_ANON_KEY di Environment Variables.");
   }
 
   return supabase;
@@ -103,7 +103,7 @@ function getRequestedSessionId(req) {
 }
 
 function isUuid(value) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(value);
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 function getCookie(req, name) {
@@ -222,17 +222,22 @@ function mapLogRow(logRow) {
 
 async function saveLog({ sessionId, name, status, reason, time }) {
   try {
-    await db()
-      .from("attendance_logs")
-      .insert({
-        session_id: sessionId || null,
-        name: name || null,
-        status,
-        reason,
-        created_at: time || new Date().toISOString()
-      });
+    const { error } = await db().rpc("save_attendance_log", {
+      p_session_id: sessionId || null,
+      p_name: name || null,
+      p_status: status,
+      p_reason: reason,
+      p_created_at: time || new Date().toISOString()
+    });
+
+    if (error) throw error;
   } catch (error) {
-    console.error("SAVE_LOG_ERROR", error);
+    console.error("SAVE_LOG_ERROR", {
+      message: error.message,
+      code: error.code || null,
+      details: error.details || null,
+      hint: error.hint || null
+    });
   }
 }
 
@@ -250,12 +255,11 @@ function getEnvStatus() {
     SUPABASE_URL_EXISTS: Boolean(process.env.SUPABASE_URL),
     NEXT_PUBLIC_SUPABASE_URL_EXISTS: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
     VITE_SUPABASE_URL_EXISTS: Boolean(process.env.VITE_SUPABASE_URL),
-    SUPABASE_SERVICE_ROLE_KEY_EXISTS: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
-    SUPABASE_SECRET_KEY_EXISTS: Boolean(process.env.SUPABASE_SECRET_KEY),
-    SUPABASE_SERVICE_KEY_EXISTS: Boolean(process.env.SUPABASE_SERVICE_KEY),
-    SUPABASE_ANON_KEY_EXISTS_BUT_NOT_USED: Boolean(process.env.SUPABASE_ANON_KEY),
+    SUPABASE_ANON_KEY_EXISTS: Boolean(process.env.SUPABASE_ANON_KEY),
+    NEXT_PUBLIC_SUPABASE_ANON_KEY_EXISTS: Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+    VITE_SUPABASE_ANON_KEY_EXISTS: Boolean(process.env.VITE_SUPABASE_ANON_KEY),
     resolvedSupabaseUrl: Boolean(SUPABASE_URL),
-    resolvedSupabaseServerKey: Boolean(SUPABASE_SERVICE_ROLE_KEY)
+    resolvedSupabaseAnonKey: Boolean(SUPABASE_ANON_KEY)
   };
 }
 
@@ -269,7 +273,7 @@ async function databaseDebugHandler(req, res) {
       envStatus,
       fix: [
         "Pastikan env ada di Vercel Project Settings.",
-        "Nama wajib: SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY.",
+        "Nama wajib: SUPABASE_URL dan SUPABASE_ANON_KEY.",
         "Pastikan dicentang untuk Production.",
         "Redeploy setelah env ditambahkan."
       ]
@@ -277,31 +281,28 @@ async function databaseDebugHandler(req, res) {
   }
 
   try {
-    const sessionsCheck = await db()
-      .from("attendance_sessions")
-      .select("id, created_at, used_at")
-      .limit(1);
+    const healthCheck = await db().rpc("attendance_health_check");
 
-    if (sessionsCheck.error) {
+    if (healthCheck.error) {
       return res.status(500).json({
         success: false,
-        message: "Supabase connect, tapi tabel belum siap / query gagal.",
+        message: "Supabase connect, tapi schema/RPC belum siap.",
         envStatus,
         supabaseError: {
-          message: sessionsCheck.error.message,
-          code: sessionsCheck.error.code || null,
-          details: sessionsCheck.error.details || null,
-          hint: sessionsCheck.error.hint || null
+          message: healthCheck.error.message,
+          code: healthCheck.error.code || null,
+          details: healthCheck.error.details || null,
+          hint: healthCheck.error.hint || null
         }
       });
     }
 
     return res.json({
       success: true,
-      message: "Supabase connected dan tabel attendance_sessions bisa dibaca.",
+      message: "Supabase connected dan RPC attendance_health_check bisa dipanggil.",
       envStatus,
       baseUrl: getBaseUrl(req),
-      sampleRows: sessionsCheck.data || []
+      database: healthCheck.data || null
     });
   } catch (error) {
     return res.status(500).json({
@@ -361,16 +362,14 @@ app.get("/attendance/:sessionId", async (req, res) => {
 
     if (!isUuid(sessionId)) return sendInvalidQr(res);
 
-    const { data: sessionData, error } = await db()
-      .from("attendance_sessions")
-      .select("id, used_at")
-      .eq("id", sessionId)
-      .maybeSingle();
+    const { data: sessionStatus, error } = await db()
+      .rpc("get_attendance_session_status", { p_session_id: sessionId })
+      .single();
 
     if (error) throw error;
-    if (!sessionData) return sendInvalidQr(res);
+    if (!sessionStatus || !sessionStatus.session_exists) return sendInvalidQr(res);
 
-    if (sessionData.used_at) {
+    if (sessionStatus.is_used) {
       return res.status(410).sendFile(path.join(__dirname, "public", "qr-used.html"));
     }
 
@@ -392,21 +391,33 @@ app.get("/thank-you", (req, res) => {
 
 app.post("/api/generate-session", async (req, res) => {
   try {
-    const sessionId = crypto.randomUUID();
-
     const { data: insertedSession, error } = await db()
       .from("attendance_sessions")
-      .insert({ id: sessionId })
-      .select("id")
+      .insert({})
+      .select("id, created_at, used_at")
       .single();
 
     if (error) throw error;
 
-    if (!insertedSession || insertedSession.id !== sessionId) {
-      throw new Error("Session gagal tersimpan ke Supabase.");
+    const sessionId =
+      insertedSession?.id ||
+      insertedSession?.session_id ||
+      insertedSession?.sessionId;
+
+    if (!isUuid(sessionId)) {
+      console.error("GENERATE_SESSION_EMPTY_DATA", insertedSession);
+
+      return res.status(500).json({
+        success: false,
+        message: "Session gagal tersimpan ke Supabase.",
+        debug: {
+          insertedSession
+        }
+      });
     }
 
     const attendanceUrl = `${getBaseUrl(req)}/attendance/${sessionId}`;
+
     const qrCodeDataUrl = await QRCode.toDataURL(attendanceUrl, {
       errorCorrectionLevel: "M",
       margin: 2,
@@ -442,49 +453,16 @@ app.post("/api/generate-session", async (req, res) => {
 
 app.get("/api/sessions", requireAdminApi, async (req, res) => {
   try {
-    const [sessionsResult, attendeesResult, logsResult] = await Promise.all([
-      db()
-        .from("attendance_sessions")
-        .select("id, created_at, used_at")
-        .order("created_at", { ascending: false }),
-      db()
-        .from("attendance_records")
-        .select("session_id, name, attended_at")
-        .order("attended_at", { ascending: true }),
-      db()
-        .from("attendance_logs")
-        .select("session_id, name, status, reason, created_at")
-        .order("created_at", { ascending: true })
-    ]);
-
-    if (sessionsResult.error) throw sessionsResult.error;
-    if (attendeesResult.error) throw attendeesResult.error;
-    if (logsResult.error) throw logsResult.error;
-
-    const sessionMap = new Map();
-
-    const sessions = (sessionsResult.data || []).map((sessionRow) => {
-      const mappedSession = mapSessionRow(sessionRow);
-      sessionMap.set(mappedSession.sessionId, mappedSession);
-      return mappedSession;
+    const { data, error } = await db().rpc("get_admin_monitoring", {
+      p_admin_token: SESSION_SECRET
     });
 
-    (attendeesResult.data || []).forEach((attendeeRow) => {
-      const sessionData = sessionMap.get(attendeeRow.session_id);
-      if (sessionData) sessionData.attendees.push(mapAttendeeRow(attendeeRow));
-    });
-
-    const globalLogs = (logsResult.data || []).map(mapLogRow);
-
-    globalLogs.forEach((log) => {
-      const sessionData = sessionMap.get(log.sessionId);
-      if (sessionData) sessionData.logs.push(log);
-    });
+    if (error) throw error;
 
     return res.json({
       success: true,
-      sessions,
-      globalLogs
+      sessions: data?.sessions || [],
+      globalLogs: data?.globalLogs || []
     });
   } catch (error) {
     console.error("GET_SESSIONS_ERROR", error);
@@ -510,44 +488,23 @@ app.get("/api/session/:sessionId", requireAdminApi, async (req, res) => {
       });
     }
 
-    const { data: sessionRow, error: sessionError } = await db()
-      .from("attendance_sessions")
-      .select("id, created_at, used_at")
-      .eq("id", sessionId)
-      .maybeSingle();
+    const { data, error } = await db().rpc("get_admin_session_detail", {
+      p_admin_token: SESSION_SECRET,
+      p_session_id: sessionId
+    });
 
-    if (sessionError) throw sessionError;
+    if (error) throw error;
 
-    if (!sessionRow) {
+    if (!data?.session) {
       return res.status(404).json({
         success: false,
         message: "Session tidak ditemukan"
       });
     }
 
-    const [{ data: attendees, error: attendeesError }, { data: logs, error: logsError }] = await Promise.all([
-      db()
-        .from("attendance_records")
-        .select("name, attended_at")
-        .eq("session_id", sessionId)
-        .order("attended_at", { ascending: true }),
-      db()
-        .from("attendance_logs")
-        .select("session_id, name, status, reason, created_at")
-        .eq("session_id", sessionId)
-        .order("created_at", { ascending: true })
-    ]);
-
-    if (attendeesError) throw attendeesError;
-    if (logsError) throw logsError;
-
-    const sessionData = mapSessionRow(sessionRow);
-    sessionData.attendees = (attendees || []).map(mapAttendeeRow);
-    sessionData.logs = (logs || []).map(mapLogRow);
-
     return res.json({
       success: true,
-      session: sessionData
+      session: data.session
     });
   } catch (error) {
     console.error("GET_SESSION_DETAIL_ERROR", error);

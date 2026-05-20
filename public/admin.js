@@ -1,4 +1,9 @@
 const refreshBtn = document.getElementById("refreshBtn");
+const generateBtn = document.getElementById("generateBtn");
+const qrSection = document.getElementById("qrSection");
+const newSessionIdText = document.getElementById("newSessionIdText");
+const qrImage = document.getElementById("qrImage");
+
 const totalSessions = document.getElementById("totalSessions");
 const sessionSelect = document.getElementById("sessionSelect");
 const emptySessionMessage = document.getElementById("emptySessionMessage");
@@ -17,6 +22,38 @@ let allSessions = [];
 let selectedSessionId = null;
 
 refreshBtn.addEventListener("click", loadMonitoringData);
+
+generateBtn.addEventListener("click", async () => {
+  try {
+    generateBtn.disabled = true;
+    generateBtn.textContent = "Membuat QR...";
+
+    const response = await fetch("/api/generate-session", {
+      method: "POST",
+      cache: "no-store"
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      alert(result.message || "QR gagal dibuat");
+      return;
+    }
+
+    newSessionIdText.textContent = result.sessionId;
+    qrImage.src = result.qrCodeDataUrl;
+    qrSection.classList.remove("hidden");
+
+    await loadMonitoringData();
+    selectedSessionId = result.sessionId;
+    renderSelectedSession();
+  } catch (error) {
+    alert(`QR gagal dibuat. Detail: ${error.message}`);
+  } finally {
+    generateBtn.disabled = false;
+    generateBtn.textContent = "Generate QR Baru";
+  }
+});
 
 sessionSelect.addEventListener("change", () => {
   selectedSessionId = sessionSelect.value;

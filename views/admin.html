@@ -24,7 +24,19 @@
     </div>
 
     <section class="card">
-      <button id="refreshBtn" class="primary-button">Refresh Data</button>
+      <div style="display: flex; gap: 10px;">
+        <button id="refreshBtn" class="primary-button">Refresh Data</button>
+        <button id="generateBtn" class="primary-button">Generate QR Baru</button>
+      </div>
+
+      <div id="qrSection" class="qr-section hidden" style="margin-top: 20px; text-align: center; border-top: 1px solid #eee; padding-top: 20px;">
+        <p class="label">Session ID Baru:</p>
+        <code id="newSessionIdText"></code>
+        <div class="qr-box" style="margin: 15px auto;">
+          <img id="qrImage" alt="QR Code Absensi" style="max-width: 200px;">
+        </div>
+        <p class="hint">Scan QR ini untuk masuk ke form absensi.</p>
+      </div>
 
       <p>Total session: <strong id="totalSessions">0</strong></p>
 
