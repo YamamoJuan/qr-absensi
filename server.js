@@ -71,17 +71,14 @@ function cleanBaseUrl(value) {
 function getBaseUrl(req) {
   const configuredUrl = cleanBaseUrl(
     process.env.APP_URL ||
-    process.env.PUBLIC_APP_URL ||
     process.env.VERCEL_PROJECT_PRODUCTION_URL ||
     process.env.VERCEL_URL
   );
 
   if (configuredUrl) return configuredUrl;
 
-  const forwardedHost = (req.get("x-forwarded-host") || "").split(",")[0].trim();
-  const forwardedProto = (req.get("x-forwarded-proto") || "").split(",")[0].trim();
-  const host = forwardedHost || req.get("host");
-  const proto = forwardedProto || (host && host.includes("localhost") ? req.protocol : "https");
+  const host = req.get("host");
+  const proto = req.get("x-forwarded-proto") || "https";
 
   return `${proto}://${host}`.replace(/\/+$/, "");
 }
