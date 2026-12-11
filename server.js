@@ -11,8 +11,14 @@ const app = express();
 app.set("trust proxy", 1);
 
 const PORT = process.env.PORT || 3000;
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "kasming";
-const SESSION_SECRET = process.env.SESSION_SECRET || "change-this-to-a-long-random-string";
+// No fallbacks: a default password/secret in a public repo would let anyone log in or forge admin cookies.
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
+const SESSION_SECRET = process.env.SESSION_SECRET || "";
+const ADMIN_ENABLED = Boolean(ADMIN_PASSWORD && SESSION_SECRET);
+
+if (!ADMIN_ENABLED) {
+  console.warn("ADMIN_PASSWORD dan/atau SESSION_SECRET belum di-set: login admin dinonaktifkan.");
+}
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL ||
@@ -173,6 +179,7 @@ function clearAdminCookie(res) {
 }
 
 function isAdmin(req) {
+  if (!ADMIN_ENABLED) return false;
   return verifyAdminToken(getCookie(req, "admin_auth"));
 }
 
@@ -325,7 +332,7 @@ app.get("/admin/login", (req, res) => {
 app.post("/admin/login", (req, res) => {
   const password = req.body.password || "";
 
-  if (password === ADMIN_PASSWORD) {
+  if (ADMIN_ENABLED && safeEqual(password, ADMIN_PASSWORD)) {
     setAdminCookie(res);
     return res.redirect("/admin");
   }
