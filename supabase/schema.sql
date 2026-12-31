@@ -42,15 +42,14 @@ create table if not exists public.app_settings (
 alter table public.app_settings enable row level security;
 revoke all on table public.app_settings from anon, authenticated;
 
--- WAJIB: ganti string di bawah agar SAMA PERSIS dengan SESSION_SECRET di Environment Variables.
--- Contoh:
+-- WAJIB: isi hash SESSION_SECRET Anda sendiri. Tanpa baris ini semua fungsi admin
+-- akan menolak token, sehingga panel admin tidak bisa membaca data.
+-- Salin, ganti <SESSION_SECRET_ANDA> dengan nilai SESSION_SECRET dari Environment Variables
+-- (minimal 20 karakter), lalu jalankan:
+--
 -- insert into public.app_settings (key, value)
--- values ('admin_token_sha256', encode(digest('isi-session-secret-produksi-lo', 'sha256'), 'hex'))
+-- values ('admin_token_sha256', encode(sha256('<SESSION_SECRET_ANDA>'::text::bytea), 'hex'))
 -- on conflict (key) do update set value = excluded.value, updated_at = now();
--- GANTI 'jasdfasdfasdfeasdfjhuogasdoasdfmhuiaysdybyeiruyieurohgiufdhit' dengan nilai SESSION_SECRET dari .env Anda
-insert into public.app_settings (key, value)
-values ('admin_token_sha256', encode(sha256('jasdfasdfasdfeasdfjhuogasdoasdfmhuiaysdybyeiruyieurohgiufdhit'::text::bytea), 'hex'))
-on conflict (key) do update set value = excluded.value, updated_at = now();
 
 create or replace function public.is_valid_admin_token(p_admin_token text)
 returns boolean
@@ -370,49 +369,14 @@ grant execute on function public.mark_attendance_once(uuid, text) to anon, authe
 grant execute on function public.get_admin_monitoring(text) to anon, authenticated;
 grant execute on function public.get_admin_session_detail(text, uuid) to anon, authenticated;
 
--- FIX ANON KEY ACCESS UNTUK SERVER RUNTIME
+-- Tabel tidak boleh diakses langsung dengan anon key. Server hanya memakai RPC
+-- SECURITY DEFINER di atas, yang memeriksa token admin untuk data admin.
+-- Jangan tambahkan grant/policy tabel untuk anon atau authenticated.
 grant usage on schema public to anon, authenticated;
 
-grant select, insert on table public.attendance_sessions to anon, authenticated;
-grant select on table public.attendance_records to anon, authenticated;
-grant select, insert on table public.attendance_logs to anon, authenticated;
-
-grant usage, select on all sequences in schema public to anon, authenticated;
-
-grant execute on function public.mark_attendance_once(uuid, text) to anon, authenticated;
-
 drop policy if exists attendance_sessions_anon_select on public.attendance_sessions;
-create policy attendance_sessions_anon_select
-on public.attendance_sessions
-for select
-to anon, authenticated
-using (true);
-
 drop policy if exists attendance_sessions_anon_insert on public.attendance_sessions;
-create policy attendance_sessions_anon_insert
-on public.attendance_sessions
-for insert
-to anon, authenticated
-with check (true);
-
 drop policy if exists attendance_records_anon_select on public.attendance_records;
-create policy attendance_records_anon_select
-on public.attendance_records
-for select
-to anon, authenticated
-using (true);
-
 drop policy if exists attendance_logs_anon_select on public.attendance_logs;
-create policy attendance_logs_anon_select
-on public.attendance_logs
-for select
-to anon, authenticated
-using (true);
-
 drop policy if exists attendance_logs_anon_insert on public.attendance_logs;
-create policy attendance_logs_anon_insert
-on public.attendance_logs
-for insert
-to anon, authenticated
-with check (true);
 

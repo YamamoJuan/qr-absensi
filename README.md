@@ -17,7 +17,7 @@ Server hanya memakai **anon key** Supabase. Akses data admin lewat fungsi `SECUR
 
 Butuh Node.js 18+ dan sebuah project Supabase.
 
-1. Buka `supabase/schema.sql` dan **ganti** string contoh pada insert `admin_token_sha256` dengan nilai `SESSION_SECRET` milikmu, lalu jalankan file itu di SQL Editor Supabase.
+1. Buka `supabase/schema.sql`, jalankan di SQL Editor Supabase, lalu jalankan juga insert `admin_token_sha256` yang ada di komentar bagian atas file itu setelah mengganti `<SESSION_SECRET_ANDA>` dengan nilai `SESSION_SECRET` milikmu (minimal 20 karakter). Tanpa insert ini panel admin tidak bisa membaca data.
 2. Salin konfigurasi lalu isi nilainya:
 
    ```bash
@@ -54,7 +54,7 @@ Butuh Node.js 18+ dan sebuah project Supabase.
 | `POST /api/attendance/:sessionId` | kirim absen, body `{ name }` |
 | `GET /admin`, `GET/POST /admin/login`, `POST /admin/logout` | panel admin (cookie berlaku 2 jam) |
 | `GET /api/sessions`, `GET /api/session/:sessionId` | data monitoring (khusus admin) |
-| `GET /api/debug/database` | cek koneksi Supabase dan schema |
+| `GET /api/debug/database` | cek koneksi Supabase dan schema (khusus admin) |
 
 ## Deploy ke Vercel
 
