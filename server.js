@@ -343,7 +343,7 @@ app.get("/admin", requireAdmin, (req, res) => {
   res.sendFile(path.join(__dirname, "views", "admin.html"));
 });
 
-app.get(["/api/debug/database", "/api/debug/supabase"], databaseDebugHandler);
+app.get(["/api/debug/database", "/api/debug/supabase"], requireAdminApi, databaseDebugHandler);
 
 app.get("/attendance", (req, res) => {
   const sessionId = getRequestedSessionId(req);
@@ -376,8 +376,7 @@ app.get("/attendance/:sessionId", async (req, res) => {
 
     return res.status(500).send(`
       <h1>Terjadi kesalahan server</h1>
-      <p>${error.message}</p>
-      <p>Cek /api/debug/database untuk detail koneksi Supabase.</p>
+      <p>Absen belum bisa dibuka. Coba lagi beberapa saat lagi.</p>
     `);
   }
 });
@@ -389,9 +388,7 @@ app.get("/thank-you", (req, res) => {
 app.post("/api/generate-session", async (req, res) => {
   try {
     const { data: insertedSession, error } = await db()
-      .from("attendance_sessions")
-      .insert({})
-      .select("id, created_at, used_at")
+      .rpc("create_attendance_session")
       .single();
 
     if (error) throw error;
